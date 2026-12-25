@@ -27,7 +27,7 @@
     <h1>🧟 Zombie Defense</h1>
     <p>Original idea by Bubbie (December 24, 2026)</p>
     <p>Stop the zombies from crossing the red defense line. You have 10 hearts. There is no final level.</p>
-    <p><b>← →</b> move &nbsp; <b>↑ ↓</b> aim &nbsp; <b>Space</b> laser (hold) &nbsp; <b>1-5</b> build/upgrade &nbsp; <b>P</b> pause &nbsp; <b>M</b> mute &nbsp; <b>R</b> restart</p>
+    <p><b>← →</b> move &nbsp; <b>↑ ↓</b> aim &nbsp; <b>Space</b> laser (hold) &nbsp; <b>1-5</b> or <b>B T D A G</b> build/upgrade &nbsp; <b>P</b> pause &nbsp; <b>M</b> mute &nbsp; <b>R</b> restart</p>
     <p>Walker: laser/bot/tower · Flyer: laser/drone · Jumper: laser/grabber plane (hits it mid-air) · Alchemist: laser/bot/airplane (immune)</p>
     <button class="big" id="play">Play</button>
   </div>
@@ -45,7 +45,7 @@ const CFG = {
   W: 960, H: 540, groundY: 470, lineX: 120, hearts: 10, startMats: 30,
   player: { speed: 280, cd: 0.17, dmg: 1, laserSpeed: 950 },
   costs: { bot: 25, tower: 30, drone: 50, airplane: 75, grabber: 75 },
-  caps: { zombies: 40, bots: 5, towers: 6, air: 6 },
+  caps: { zombies: 40, bots: 10, towers: 8, air: 10 },
   spawn: { start: 2.4, min: 0.45, ramp: 0.01 },       // seconds between spawns, shrinking with time
   bot:      { hp: 40, speed: 150, dmg: 2, cd: 0.4 },
   tower:    { hp: 100, w: 30, h: 70 },
@@ -132,6 +132,8 @@ function jump(z) { z.air = true; z.vy = -520; }
 
 // ---------- building ----------
 const ORDER = ['bot', 'tower', 'drone', 'airplane', 'grabber'];
+const HOT = { KeyB: 'bot', KeyT: 'tower', KeyD: 'drone', KeyA: 'airplane', KeyG: 'grabber' };   // letter shortcuts (also 1-5)
+const LET = { bot: 'B', tower: 'T', drone: 'D', airplane: 'A', grabber: 'G' };
 const NAMES = { bot: 'Attack Bot', tower: 'Tower', drone: 'Drone', airplane: '→ Airplane', grabber: '→ Grabber Plane' };
 function addUnit(type, x, y) {
   const c = CFG[type];
@@ -147,7 +149,9 @@ function build(k) {
     addUnit('bot', P.x, GY - 16); msg('Attack Bot deployed!', '#80deea');
   } else if (k === 'tower') {
     if (towers.length >= CFG.caps.towers) return no('Max towers');
-    towers.push({ x: clamp(P.x + 70, LX + 40, W - 80), hp: CFG.tower.hp, mhp: CFG.tower.hp }); msg('Tower built!', '#80deea');
+    let tx = clamp(P.x + 70, LX + 40, W - 80);
+    while (towers.some(t => Math.abs(t.x - tx) < 36) && tx < W - 80) tx += 40;   // don't stack towers
+    towers.push({ x: tx, hp: CFG.tower.hp, mhp: CFG.tower.hp }); msg('Tower built!', '#80deea');
   } else if (k === 'drone') {
     if (air >= CFG.caps.air) return no('Max air units');
     addUnit('drone', LX + 50, 150); msg('Drone deployed!', '#80deea');
@@ -341,7 +345,7 @@ function draw() {
     ctx.fillStyle = '#78909c'; ctx.fillRect(t.x - 15, GY - 70, 30, 70);
     ctx.fillStyle = '#546e7a';
     for (let y = GY - 70; y < GY; y += 14) ctx.fillRect(t.x - 15, y, 30, 2);
-    bar(t.x, GY - 78, 30, t.hp / t.mhp);
+    bar(t.x, GY - 78, 30, t.hp / t.mhp, true);
   }
   for (const s of scraps) { ctx.fillStyle = '#ffd54f'; ctx.fillRect(s.x - 5, s.y - 5, 10, 10); ctx.fillStyle = '#fff59d'; ctx.fillRect(s.x - 3, s.y - 3, 4, 4); }
   for (const z of zs) drawZ(z);
@@ -356,8 +360,8 @@ function draw() {
   if (flash > 0) { ctx.fillStyle = `rgba(255,0,0,${flash * .6})`; ctx.fillRect(0, 0, W, H); }
   drawHUD();
 }
-function bar(x, y, w, f) {
-  if (f >= 1) return;
+function bar(x, y, w, f, always) {
+  if (f >= 1 && !always) return;
   ctx.fillStyle = '#400'; ctx.fillRect(x - w / 2, y, w, 4);
   ctx.fillStyle = '#4caf50'; ctx.fillRect(x - w / 2, y, w * clamp(f, 0, 1), 4);
 }
@@ -415,7 +419,7 @@ function drawUnit(u) {
     if (gr) { ctx.strokeStyle = '#e1bee7'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(-4, 14); ctx.lineTo(-9, 18); ctx.moveTo(-4, 14); ctx.lineTo(1, 18); ctx.stroke(); }
   }
   ctx.restore();
-  bar(u.x, u.y - 18, 24, u.hp / u.mhp);
+  bar(u.x, u.y - 24, 28, u.hp / u.mhp, true);
 }
 function drawHUD() {
   ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(0, 0, W, 38);
@@ -456,6 +460,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && state === 'over') return startGame();
   if (e.code === 'KeyP' && (state === 'play' || state === 'pause')) state = state === 'play' ? 'pause' : 'play';
   if (e.code === 'KeyM') muted = !muted;
+  if (HOT[e.code]) return build(HOT[e.code]);
   const n = +e.key;
   if (n >= 1 && n <= ORDER.length) build(ORDER[n - 1]);
 });
@@ -465,7 +470,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const bar$ = $('bar');
 ORDER.forEach((k, i) => {
   const b = document.createElement('button');
-  b.innerHTML = `[${i + 1}] ${NAMES[k]}<small>${CFG.costs[k]} ⚙</small>`;
+  b.innerHTML = `[${i + 1}/${LET[k]}] ${NAMES[k]}<small>${CFG.costs[k]} ⚙</small>`;
   b.onclick = () => { build(k); b.blur(); };
   b.id = 'b_' + k; bar$.appendChild(b);
 });
